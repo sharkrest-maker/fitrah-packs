@@ -1,0 +1,27 @@
+# Joins the Android app that was sent in parts (slow line) into one file on the release "app", after checking its SHA-256.
+name: app-release
+on:
+  workflow_dispatch:
+    inputs:
+      file: {required: true}
+      sha256: {required: true}
+      notes: {required: true}
+permissions: {contents: write}
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: ${{ github.repository }}
+      FILE: ${{ inputs.file }}
+      SHA: ${{ inputs.sha256 }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - run: |
+          set -euo pipefail
+          ID=$(gh api "repos/$R/releases" --jq '.[]|select(.draft and .tag_name=="app-parts")|.id' | head -1)
+          gh api "repos/$R/releases/$ID/assets?per_page=100" --jq '.[]|select(.state=="uploaded")|[.name,.id]|@tsv' | sort > parts.tsv
+          cat parts.tsv
+          while read -r n id; do gh api -H 'Accept: application/octet-stream' "repos/$R/releases/assets/$id" >> "$FILE"; done < parts.tsv
+          echo "$SHA  $FILE" | sha256sum -c -
+          gh release view app -R "$R" >/dev/null 2>&1 && gh release upload app "$FILE" -R "$R" || gh release create app "$FILE" -R "$R" --latest=false --title "Fitrah for Android" --notes "$NOTES"
