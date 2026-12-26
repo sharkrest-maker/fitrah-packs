@@ -22,6 +22,6 @@ jobs:
           ID=$(gh api "repos/$R/releases" --jq '.[]|select(.draft and .tag_name=="app-parts")|.id' | head -1)
           gh api "repos/$R/releases/$ID/assets?per_page=100" --jq '.[]|select(.state=="uploaded")|[.name,.id]|@tsv' | sort > parts.tsv
           cat parts.tsv
-          while read -r n id; do gh api -H 'Accept: application/octet-stream' "repos/$R/releases/assets/$id" >> "$FILE"; done < parts.tsv
+          while read -r n id; do curl -fsSL --retry 5 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' "https://api.github.com/repos/$R/releases/assets/$id" >> "$FILE"; done < parts.tsv
           echo "$SHA  $FILE" | sha256sum -c -
           gh release view app -R "$R" >/dev/null 2>&1 && gh release upload app "$FILE" -R "$R" || gh release create app "$FILE" -R "$R" --latest=false --title "Fitrah for Android" --notes "$NOTES"
